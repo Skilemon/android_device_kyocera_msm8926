@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Everything this device tree needs that is not in the LineageOS default
+  manifest.
+
+  The device tree itself is not listed: whoever is working on it has already
+  cloned it into device/kyocera (scripts/sync.sh links it there).  List it
+  here and repo would clone a second copy over the top.
+
+  The kernel is not listed either.  14.1 builds against the prebuilt image in
+  msm8926-common/prebuilt/kernel; 17.1 will need the kernel repository and
+  that entry goes in manifests/lineage-17.1.xml.
+-->
+<manifest>
+  <!-- device/qcom/common is not in the cm-14.1 default manifest. -->
+  <project path="device/qcom/common"
+           name="LineageOS/android_device_qcom_common"
+           revision="cm-14.1" />
+
+  <!-- hardware/qcom/wlan IS in the default manifest (default.xml:367, groups
+       "qcom_wlan,pdk"), and that is where lib_driver_cmd_qcwcn lives.  Listing
+       it again makes repo abort with "duplicate path hardware/qcom/wlan"
+       before it fetches anything. -->
+
+  <!-- The blob manifest and the makefiles.  The binaries themselves are a
+       release asset - see docs/BUILD.md for why and how. -->
+  <project path="vendor/kyocera"
+           name="Skilemon/android_vendor_kyocera_msm8926"
+           revision="cm-14.1" />
+</manifest>

@@ -14,7 +14,6 @@ on:
     paths:
       - 'device/**'
       - 'vendor/**'
-      - 'tools/blobs/**'
       - '.github/workflows/lineage.yml'
 
 concurrency:
@@ -65,6 +64,16 @@ jobs:
         uses: actions/checkout@v5
         with:
           path: local
+
+      # The vendor blobs used to be a directory in this repo.  They are their
+      # own repository now, so the build checks it out beside the device tree
+      # and copies msm8926-common/ into vendor/kyocera/.
+      - name: Checkout the vendor tree
+        uses: actions/checkout@v5
+        with:
+          repository: Skilemon/android_vendor_kyocera_msm8926
+          ref: cm-14.1
+          path: vendorrepo
 
       - name: Report disk space
         run: |
@@ -147,9 +156,14 @@ jobs:
           set -ex
           cd "$ROM"
           rm -rf device/kyocera vendor/kyocera
-          mkdir -p device vendor
-          cp -r "$GITHUB_WORKSPACE/local/device/kyocera" device/
-          cp -r "$GITHUB_WORKSPACE/local/vendor/kyocera" vendor/
+          mkdir -p device/kyocera vendor/kyocera
+          # The repo root *is* device/kyocera, so the three product trees go in
+          # one level down; docs/ and tools/ stay behind, the build never reads
+          # them.
+          cp -r "$GITHUB_WORKSPACE/local/msm8926-common" \
+                "$GITHUB_WORKSPACE/local/kc01" \
+                "$GITHUB_WORKSPACE/local/kyl23" device/kyocera/
+          cp -r "$GITHUB_WORKSPACE/vendorrepo/msm8926-common" vendor/kyocera/
 
           # The proprietary files are a release asset, not part of the repo:
           # 74 MB of binaries would bloat every clone and are not ours to
@@ -223,7 +237,7 @@ jobs:
           # Applied right after sync, and under set -e, so a patch that no
           # longer matches fails in seconds instead of leaving a compile error
           # to be found forty minutes into the build.
-          for p in "$GITHUB_WORKSPACE/local/device/kyocera/msm8926-common/patches"/*.patch; do
+          for p in "$GITHUB_WORKSPACE/local/msm8926-common/patches"/*.patch; do
             echo "applying $(basename "$p")"
             patch -p1 --forward --batch < "$p"
           done

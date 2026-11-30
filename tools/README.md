@@ -1,51 +1,22 @@
-# tools/
+# tools/ — 真机操作
 
-按「跑在哪一侧」分组，不是按语言分。每个目录都能独立拿出来用：`image/` 只需要 python3，
-`kernel/` 需要 ARM 交叉工具链，`device/` 需要插着机器。
+这里的脚本只做一件事：和这台机器通信。分区备份、写回、DL 模式（SBL1）串口、
+进 recovery 的兜底手段——都需要插着设备才能跑。
+
+镜像组装、blob 提取和内核模块都不在这里，它们跟着各自的使用者走了：
+
+| 原来的目录 | 现在在哪 |
+|---|---|
+| `image/`（`mkhybrid.py`、`check_image.py`、`repack_bootimg.py` …） | [TWRP 仓 · `tools/image/`](https://github.com/Skilemon/android_device_kyocera_msm8926-twrp/tree/twrp-7.1/tools/image) |
+| `flash/`（`wpcheck.sh`、`wp_fix.sh`） | [TWRP 仓 · `tools/flash/`](https://github.com/Skilemon/android_device_kyocera_msm8926-twrp/tree/twrp-7.1/tools/flash) |
+| `kernel/`（`kc_wp/`、`patch_modversions.py`） | [TWRP 仓 · `tools/kernel/`](https://github.com/Skilemon/android_device_kyocera_msm8926-twrp/tree/twrp-7.1/tools/kernel) |
+| `blobs/`（`extract.py`、`pack.sh`） | [vendor 仓 · `tools/`](https://github.com/Skilemon/android_vendor_kyocera_msm8926/tree/cm-14.1/tools) |
+
+理由很简单：这些东西的修改节奏跟 recovery 和 blob 清单一致，跟设备树不一致。
+放在一起时，改一个 `mkhybrid.py` 的参数会出现在设备树的提交历史里。
 
 **进这个目录的条件**：别人 clone 下来，不依赖某台具体机器的备份、某个特定网络、
-某个操作系统，照文档就能跑。凡是「因为我是这么干活的」而存在的脚本（换机器就废、
-依赖本地中间产物、只是自己发布的通道），一律留在本地，不进仓库。
-
-```
-tools/
-├── image/     组装镜像、体检镜像（纯离线，python3 即可）
-├── kernel/    内核模块：源码、编译、符号修补
-├── device/    真机操作：DL 模式通道、分区备份/写回
-└── flash/     在 TWRP 里跑的小脚本（推 /sdcard 后 sh）
-```
-
----
-
-## image/ — 组装与体检
-
-| 脚本 | 干什么 | 备注 |
-|---|---|---|
-| `mkhybrid.py` | 把 TWRP 载荷装进原厂 4.4.4 recovery ramdisk，产出可刷镜像 | **CI 主路径**，命令行长参数见 `--help` |
-| `check_image.py` | 刷前自检：尺寸、页对齐、ramdisk/FDT 位置、字体数、模块存在性 | CI 卡口，任一不满足直接失败 |
-| `cpioutil.py` | newc(cpio) 读写，字段全部小写十六进制 | 被 `slim_fonts.py` 引用 |
-| `slim_fonts.py` | 裁/合并 TWRP 字体；`--single-font` 只留一套中英共用 | 省 233 KB，代价是 `fixed` 不再等宽 |
-| `check_bootimg.py` | 解析 boot/recovery 头（kernel/ramdisk/second/dt 的偏移与尺寸） | 被 `dtid.py`、`dtimg.py` 引用 |
-| `repack_bootimg.py` | 拆开 / 换段 / 换壳重打 boot-recovery 镜像 | 改 `ro.secure`、换 ramdisk 都用它 |
-| `dtid.py` | 读出原厂镜像里 DT 的机型匹配键 | 判断 DTS 该怎么写 |
-| `dtimg.py` | 从原厂 dt 段里只捞出本机要的 DTB，重建小 dt.img | |
-
-`check_bootimg.py`、`repack_bootimg.py`、`dtid.py`、`dtimg.py` 有相互 import，
-**四个文件必须同目录**（各自用 `sys.path.insert(0, dirname(__file__))` 兜底）。
-
-## kernel/ — 内核模块
-
-| 路径 | 干什么 |
-|---|---|
-| `kc_wp/` | eMMC 写保护清除模块：`kc_wp.c` + `Makefile` + `README.md`（编译参数、调参、日志解读） |
-| `patch_modversions.py` | 改 `.ko` 的 `__versions` 名字前缀，绕开符号 CRC 不匹配（`err -22`） |
-
-内核源码本身不入库（480 MB）。要重编内核时手工从 LineageOS
-`android_kernel_motorola_msm8226` 的 `cm-14.1` 分支 clone，再叠 `kernel-overlay/`
-+ `kernel-patches/`；CI 不编内核，只用 `prebuilt/kernel`。
-
-模块编完的 `.ko` 不要留在这个目录里（`.gitignore` 挡得住，但别留着混淆）；
-真正发布的那份在 `device/kyocera/msm8926-common/prebuilt/kc_wp.ko`。
+某个操作系统，照文档就能跑。凡是「因为我是这么干活的」而存在的脚本，一律留在本地。
 
 ## device/ — 真机操作
 
@@ -61,11 +32,17 @@ tools/
 | `setbcb.sh` | 系统内写 misc 的 `boot-recovery`（进 recovery 的兜底手段） |
 | `check_dump.py` | 分区 dump 体检（离线，不连设备；查 magic、尺寸、全 0） |
 
-## flash/ — 在 TWRP 里跑
+## 为什么这些留在设备仓
 
-| 脚本 | 干什么 |
-|---|---|
-| `wpcheck.sh` | 清写保护 → 写魔数回读 → 刷镜像 → 双 md5 对比 |
-| `wp_fix.sh` | 手动兜底清保护（镜像里**不带**，`adb push` 到 `/sdcard` 再 `sh`） |
+它们描述的是**这台机器怎么对话**，与 Android 版本无关：7.1 和 10 都要备份、
+都要在写坏时回滚、都要靠 DL 模式救命。`serial_restore.py` 在 17.1 上一样能用，
+因为 DL 模式是 SBL1 提供的，那时候内核还没起来。
 
-`README.md` 是这两个脚本的使用说明。
+`wipe_data.sh` 和 `setbcb.sh` 看起来属于 recovery，但它们做的是"绕过 Android
+直接动分区"，跟 `serial_*` 是同一类事，所以留在这里。
+
+## 相关文档
+
+- 刷机流程：[`docs/FLASHING.md`](../docs/FLASHING.md)
+- 换系统（备份 → 写 system → 清 data）：[`docs/FLASH_SYSTEM.md`](../docs/FLASH_SYSTEM.md)
+- 救砖（DL 模式）：[`docs/DEVICE_NOTES.md`](../docs/DEVICE_NOTES.md) 第 12 节
