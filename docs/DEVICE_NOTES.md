@@ -6704,3 +6704,74 @@ arm-linux-gnueabi-strip --strip-debug kc_wp.ko
 不认 ARM ELF，会报 `Unable to recognise the format`。
 
 
+## 54. 两台设备的官方内核源码：同一块板的两代固件
+
+2026-11-30 补齐了 KC-01 的官方包。现在 `source/` 下两台各有一份完整内核源码，
+外加四个原始包与一份逐文件差异。
+
+| 包 | 大小 | md5 |
+|---|---|---|
+| `kernel_KC-01_102.0.1e20.tar.gz` | 94,302,051 | `e49dbf8c0254dc6dc05effeabb52047a` |
+| `kernel_miraie_KYL23_201.1.0a20.tar.gz` | 94,317,288 | `b4f0d4f7f43e0b2d9af55f5c6897862b` |
+| `opensource_KC-01_102.0.1e20.tar.gz` | 320,178,348 | `4f227977fc63eafe9d3f413269995999` |
+| `opensource_miraie_KYL23_201.1.0a20.tar.gz` | 322,286,628 | `6aa0796322c9a15147e4b724475d9176` |
+
+sha256、包内结构、编译命令、两棵树的完整 diff 都在 `source/kyocera-gpl/`
+（`README.md`、`SHA256SUMS`、`KC01-vs-KYL23.diff`）。
+
+命名里的 `102.0.1e20` / `201.1.0a20` 就是固件版本号：KC-01 属 102.x（4.4.4，
+2015-08），KYL23 属 201.x（2016-09）。
+
+### 54.1 差异不在字符串，在硬件参数
+
+之前只比过两份原厂 zImage：解压后 15,514,980 vs 15,515,492，只差 512 字节，
+于是记成「差异几乎全在型号串」。那是二进制体积的巧合——绝大多数改动是**等长
+替换**：触摸配置数组换个数值、电池曲线换个数值，长度不变。
+
+逐文件比源码之后：
+
+**27,188 个文件逐字节相同，29 个不同，1,027 行改动，没有一个文件只存在一侧。**
+
+| 文件 | Δ行 | 影响 |
+|---|---|---|
+| `staging/android/kcjlog.c` | 516 | KC-01 没有这个驱动（只剩版权头），KYL23 新加的京瓷日志 |
+| `sensors/sfh7776.c` | 139 | 夏普光感/距离，参数不同 |
+| `staging/android/logger.c` + `.h` | 61 + 14 | KYL23 支持 last-logcat |
+| `fs/pipe.c` | 55 | 上游同版本微调 |
+| `mach-msm/bms-batterydata-oem{,-nouim}.c` | 54 + 54 | 电池曲线 27 行数据全换 |
+| `mmc/card/block.c` | 20 | 写保护路径 |
+| `camera_v2/sensor/cci/msm_cci.c` | 18 | CCI 时序 |
+| `touchscreen/atmel_mxt_kc.c` | 9 | T46 一项、T56 整段曲线（阈值 `0x46` vs `0x3F`） |
+| `dts/msm8226-720p-mtp.dtsi` | 8 | 侧键：KYL23 `send_key`/KEY_SEND`0xE7`，KC-01 `camera_key`/KEY_CAMERA`0xd4` |
+| `usb/gadget/f_kc_serial.c` | 3 | 串口 gadget 名 `au KYL23` vs `KC-01` |
+| `configs/msm8226_defconfig` | 3 | KYL23 开 `CONFIG_DEBUG_LAST_LOGCAT=y`，KC-01 关 |
+| 其余 18 个 | 1–8 | 多数只删一行 `(C) 2015 KYOCERA Corporation` 版权 |
+
+结论：这不是「改个名字的同一棵树」。侧键、触摸曲线、光感、电池曲线都不一样，
+所以拿 KYL23 内核跑 KC-01 时，这些外设的标定值其实是不匹配的——能用，但不等于对。
+
+### 54.2 boot.img 里的 kernel 不是从 0x8000 开始
+
+拆 `stock/boot.img` 取原厂 zImage 时踩过一次：`kernel_addr`（header `+0x0c`）
+是**加载地址** `0x00008000`，不是文件内偏移。真正的偏移是 `page_size`
+（header `+0x24`，本机 2048）。
+
+| 偏移 | 取出来的东西 |
+|---|---|
+| `0x8000` | 垃圾，开头 `ec86d6f1…`，gzip 流要到 `0x583000` 才出现 |
+| `page_size`=2048 | 标准 ARM zImage，开头 `0000a0e1`（8 条 NOP），gzip 在 `0x3fb7` |
+
+两台的 zImage 结构完全一样（gzip 都在 `0x3fb7`），所以这个偏移可以作为校验点。
+解压后读 `Linux version` 拿构建时间：KC-01 是 `2015-08-18 20:11:51 JST`，
+KYL23 是 `2016-09-13 17:33:24 JST`，都是 `build@KYOCERA` + gcc 4.7。
+
+### 54.3 KC-01 树还不能直接编
+
+官方树没打 gcc13 兼容补丁，也没清 `selinux_kernel_setup_load_info` 钩子（见 12.6），
+直接 `make` 出不了可用镜像。它现在的用途是**对照**：查某个驱动在两代之间的差异、
+或者将来决定换基线时做参照。要出镜像仍走 `kernel-overlay` + `kernel-patches`
+那一套。
+
+板级设备树是 `arch/arm/boot/dts/msm8926-720p-mtp.dts`，两棵树同名同结构，
+差异只在 include 的 `msm8226-720p-mtp.dtsi` 里侧键那一段；编 DTB 目标写
+`msm8926-720p-mtp.dtb`。
