@@ -43,7 +43,7 @@ ROM=/mnt/ssd/l14 ./scripts/build.sh kc01
 
 ## 为什么二进制不在仓库里
 
-`vendor/kyocera/msm8926-common/proprietary/` 有 74 MB、569 个文件，是京瓷和高通的
+`vendor/kyocera/msm8926-common/proprietary/` 有 74 MB、568 个文件，是京瓷和高通的
 版权物。放进 git 有两个问题：每个只想看设备树的人要多拉 74 MB；仓库会变成一个
 我们无权做的再分发渠道。
 

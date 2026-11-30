@@ -19,7 +19,7 @@ product 属性；内核层的差异在侧键、触摸曲线和电池曲线，这
 | 仓库 | 内容 | 分支 |
 |---|---|---|
 | **本仓库** | device 树、构建脚本、manifest、文档 | `cm-14.1` |
-| [`android_vendor_kyocera_msm8926`](https://github.com/Skilemon/android_vendor_kyocera_msm8926) | 569 条 blob 清单 + makefile（二进制在 Release） | `cm-14.1` |
+| [`android_vendor_kyocera_msm8926`](https://github.com/Skilemon/android_vendor_kyocera_msm8926) | 568 条 blob 清单 + makefile（二进制在 Release） | `cm-14.1` |
 | [`android_kernel_kyocera_msm8926`](https://github.com/Skilemon/android_kernel_kyocera_msm8926) | 内核改动（3.4 归档 / 4.19 开发） | `kyocera-3.4` |
 | [`android_device_kyocera_msm8926-twrp`](https://github.com/Skilemon/android_device_kyocera_msm8926-twrp) | TWRP device 树 | `twrp-7.1` |
 
