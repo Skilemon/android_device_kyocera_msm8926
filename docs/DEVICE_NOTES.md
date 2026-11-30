@@ -6677,3 +6677,30 @@ new 4,2048,2766,2767,3073 两个区间，[2048,2766) 和 [2767,3073)
 `system.transfer.list` 头部的 `total_blocks`（195688）不是文件系统大小，
 `new` + `zero` 的区间总数 359418 才是；镜像自然长到 1,472,176,128 字节。
 
+## 53. `kc_wp.ko` 发布前为什么要 strip
+
+原始 ko 带 DWARF，调试段里写着构建机的源码路径（`/workspace/kwp/kc_wp.c`、
+`/workspace/src/kernel/...`）。那是本机目录结构，不该出现在公开仓库里，所以
+发布前统一：
+
+```bash
+arm-linux-gnueabi-strip --strip-debug kc_wp.ko
+```
+
+| | strip 前 | strip 后 |
+|---|---|---|
+| 大小 | 154,008 B | 16,264 B |
+| md5 | `1bf3e2a3fdd9ae15c5604fc0356982e4` | `a79f557021e5c3ca9f9263200bc830cd` |
+| `.text` md5 | `fc6dc43e4bc5b1539bd79e3ca5f6a853` | `fc6dc43e4bc5b1539bd79e3ca5f6a853` |
+| 段数 | 53 | 39（只少了 14 个 `.debug_*`） |
+| `vermagic` | `3.4.0 SMP preempt mod_unload modversions ARMv7` | 同 |
+| `__versions` / `.rel.text` | 在 | 在 |
+
+`.text` 逐字节相同，功能等价，不需要重新真机验证。要注意的是**已发出的 wp6
+镜像里装的是未 strip 的旧版**，按新 ko 重建出来的镜像 md5 会和 wp6 不同，这是
+预期内的，不是又改坏了什么。
+
+`arm-linux-gnueabi-strip` 来自 `binutils-arm-linux-gnueabi`；x86 的 `strip`
+不认 ARM ELF，会报 `Unable to recognise the format`。
+
+
