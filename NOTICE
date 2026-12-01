@@ -1,0 +1,51 @@
+NOTICE
+======
+
+This repository is not one thing under one licence.  There are three kinds of
+material here, and they are licensed differently.
+
+1. Code written for this port
+-----------------------------
+
+Everything in kc01/, kyl23/, msm8926-common/ (except the binaries listed in
+proprietary-files.txt), the scripts, the manifests and the documentation is
+Copyright (C) 2025-2026 the Kyocera msm8926 port and is licensed under the
+Apache License, Version 2.0.  The full text is in LICENSE.
+
+This is the same licence the rest of LineageOS uses, so a file copied in
+either direction does not drag a second licence along with it.
+
+2. The kernel
+-------------
+
+The kernel is not in this repository.  It is in
+android_kernel_kyocera_msm8926, and it is a Linux kernel: GPLv2, no exception.
+
+Kyocera published the 3.4.0 source for these two devices; that source is
+GPLv2 and stays GPLv2.  The patches and the overlay in that repository are
+released under the same GPLv2, which is what the licence requires of a
+derivative work and is also what makes the source useful to anyone else.
+The complete corresponding source is the GPL tarballs Kyocera published plus
+those patches, applied as documented in that repository's README.
+
+3. The proprietary binaries
+---------------------------
+
+Everything in proprietary-files.txt is a binary that shipped on the device.
+It is Kyocera's, or its suppliers'.  None of it is ours, none of it is
+licensed to us for redistribution, and none of it is in this repository's
+git history: it is published as a release asset, and the build downloads it
+from there.
+
+If you are building this for yourself, you do not need that download.  You
+need a system image from your own device, and tools/blobs/extract.py pulls
+the same files out of it.  docs/BUILD.md has the steps.  That is the path
+that keeps this repository clean: the code is ours to publish, the binaries
+are yours to extract.
+
+4. Everything else
+------------------
+
+LineageOS, AOSP, Qualcomm's CAF trees and the third-party projects a 14.1
+build pulls in keep their own licences.  `repo sync` fetches them; this
+repository does not contain them.

@@ -7,10 +7,11 @@ git clone https://github.com/Skilemon/android_device_kyocera_msm8926.git
 cd android_device_kyocera_msm8926
 
 ./scripts/deps.sh          # 装依赖，一次就够
-./scripts/build.sh both    # 同步 + blobs + 补丁 + 编译两台
+./build.sh both            # 同步 + blobs + 补丁 + 编译两台
 ```
 
-`both` 会依次出 `kc01` 和 `kyl23` 两个包。只编一台用 `./scripts/build.sh kyl23`。
+`both` 会依次出 `kc01` 和 `kyl23` 两个包。只编一台用 `./build.sh kyl23`。
+根目录的 `build.sh` 只是转发到 `scripts/build.sh`，两个路径等价，参数原样传。
 
 ## 机器要求
 
@@ -33,6 +34,7 @@ Debian 12 也能跑，但 `libncurses5` 要自己从 oldstable 装。别的发�
 | `fetch-blobs.sh` | 从 Release 下 74 MB 二进制，校验、解压、修权限 | `--force` 重下 |
 | `patch-blobs.sh` | `patchelf` 去掉相机 HAL 的 `libmmcamera_faceproc` 依赖 | 幂等 |
 | `patch-sources.sh` | 给同步下来的源码打 `msm8926-common/patches/*.patch` | 幂等 |
+| `pin.sh` | 把当前同步结果写成 `manifests/kyocera-pinned.xml`，每个项目钉到 commit | 见下一节 |
 | `build.sh` | 上面四步 + `lunch` + `mka bacon` | 总入口 |
 
 默认落盘位置 `$HOME/android/lineage-14.1`，用 `ROM=` 改：
@@ -80,6 +82,39 @@ mka bacon -j$(nproc)
 
 改了 `msm8926-common/patches/` 里的补丁要重跑 `patch-sources.sh`（它幂等，
 已打过会跳过），然后再编。
+
+## 固定版本
+
+`repo init -b cm-14.1` 跟的是分支。半年后 clone，同步到的是那时的 cm-14.1，
+源码和这次测试的可能已经不是同一份。把版本钉住：
+
+```bash
+./scripts/sync.sh                 # 先同步到一棵确定的树
+./scripts/pin.sh                  # 写 manifests/kyocera-pinned.xml
+git add manifests/kyocera-pinned.xml && git commit
+```
+
+之后用 `./scripts/sync.sh --pinned` 同步，拿到的就是这份 XML 里每个项目的那
+一个 commit。`pin.sh` 会逐项检查 revision 是不是 40 位 sha，只要有一项还是
+分支名就报错退出——那种文件等于没钉。
+
+`--pinned` 模式下不再叠加 `manifests/kyocera.xml`：pinned 文件已经把
+`vendor/kyocera` 列进去了，两份 manifest 同时生效会让 repo 在 duplicate path
+上报错。
+
+## 容器
+
+`Dockerfile` 是 `ubuntu:22.04` 加上 `deps.sh` 的全部依赖。构建时直接复用那份
+脚本，所以容器和裸机的依赖列表不会各写一份：
+
+```bash
+docker build -t kyocera-l14 .
+docker run --rm -it -v "$PWD:/src" -v "$HOME/android:/out" kyocera-l14
+# 容器内
+./build.sh kyl23
+```
+
+源码树和产物都在挂载卷上，改设备树不需要重建镜像。
 
 ## CI
 
