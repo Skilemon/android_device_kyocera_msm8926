@@ -10,10 +10,18 @@ on:
         type: choice
         options: [all, kyl23, kc01]
   push:
-    branches: [main]
+    # The branch name here and the one the manifest asks for have to agree:
+    # repo fetches refs/heads/cm-14.1 by name, so a push to any other branch
+    # would sync fine but never build.
+    branches: [cm-14.1]
     paths:
-      - 'device/**'
-      - 'vendor/**'
+      # The repository root *is* device/kyocera (the trees were lifted out of
+      # device/kyocera/ when this repo was split in four), so the filters name
+      # the directories as they actually are, not as they land in the ROM tree.
+      - 'kc01/**'
+      - 'kyl23/**'
+      - 'msm8926-common/**'
+      - 'manifests/**'
       - '.github/workflows/lineage.yml'
 
 concurrency:
@@ -56,8 +64,10 @@ jobs:
       DEVICE: ${{ matrix.device }}
       ROM: /home/runner/rom
       # A release asset on this same repository, so the workflow needs no
-      # secret and the blobs stay out of git history.  See tools/blobs/pack.sh.
-      BLOBS_URL: https://github.com/Skilemon/kyocera_kyl23_kc-01/releases/download/blobs-v3/proprietary-v3.tar.gz
+      # secret and the blobs stay out of git history.  This repository was
+      # renamed from kyocera_kyl23_kc-01; the old URL still 301s here, but the
+      # name in the file should be the one that exists.
+      BLOBS_URL: https://github.com/Skilemon/android_device_kyocera_msm8926/releases/download/blobs-v3/proprietary-v3.tar.gz
 
     steps:
       - name: Checkout device tree
