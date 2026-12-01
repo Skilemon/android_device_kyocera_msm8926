@@ -25,6 +25,54 @@ cd android_device_kyocera_msm8926
 Debian 12 也能跑，但 `libncurses5` 要自己从 oldstable 装。别的发行版没试过，
 `deps.sh` 会在检测到非 apt 系统时直接退出，不会留一个半装状态。
 
+## 网络
+
+`repo sync` 要拉 593 个仓库，其中 176 个在 GitHub、303 个在
+`android.googlesource.com`。后者在中国大陆不可达（TCP 连 SYN-SENT 就停住），
+所以从国内直接 `./build.sh` 会卡在 sync 上；GitHub 那边不重写也能通，但慢得多。
+
+一条开关：
+
+```bash
+./scripts/sync.sh --mirror          # 或 ./build.sh both --mirror
+```
+
+它做两件事，都是 git 层的 URL 重写，repo 自己不知道：
+
+```
+https://github.com/             → https://v4.gh-proxy.org/https://github.com/
+https://android.googlesource.com → https://mirrors.ustc.edu.cn/aosp
+```
+
+为什么是这两个地址，实测数据（北京腾讯云出口，同一时段，3 并发各拉
+`external/skia`、`frameworks/av`、`bionic` 三个仓）：
+
+| 通道 | 速度 | 备注 |
+|---|---|---|
+| GitHub 直连 | 0（25 s 内没建成连接） | |
+| gh-proxy.org → GitHub | 6.9 MB/s | 旧地址 |
+| **v4.gh-proxy.org → GitHub** | **12.7 MB/s** | 现用 |
+| android.googlesource.com | 不可达 | TCP 连 SYN-SENT 就停住 |
+| 清华 tuna | 3.6 MB/s | |
+| **中科大 ustc** | **10.5 MB/s** | 现用 |
+| 北外 bfsu | 10.5 MB/s | 同样快，备用 |
+| 阿里云 / 华为云 / 腾讯云 / 上交 / 南大 | 无 AOSP 镜像 | `ls-remote` 直接 404 |
+
+ustc 和 bfsu 的 303 个项目都带 `android-7.1.2_r36`，覆盖完整。
+
+两条都要，缺一条 sync 就会卡：AOSP 那 303 个项目的 revision 是 tag
+`android-7.1.2_r36`（写在 `default.xml` 的 `<remote name="aosp">` 上，不是
+`cm-14.1`），所以镜像必须有这个 tag，不能是别的分支。
+
+重写是全局的（git 只在全局配置里才覆盖到每个 project 仓库），撤销：
+
+```bash
+git config --global --remove-section url.https://v4.gh-proxy.org/https://github.com/
+git config --global --remove-section url.https://mirrors.ustc.edu.cn/aosp
+```
+
+在境外机器上不加 `--mirror` 就是直连，没必要绕。
+
 ## 每一步在做什么
 
 | 脚本 | 作用 | 可单独跑 |

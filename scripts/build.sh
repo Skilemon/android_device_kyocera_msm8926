@@ -6,6 +6,7 @@
 #   scripts/build.sh both                 both products, one after the other
 #   scripts/build.sh kyl23 --no-sync      reuse the checkout as it is
 #   scripts/build.sh kc01 --skip-patches  for a tree you already patched
+#   scripts/build.sh both --mirror        sync through the China mirrors
 #
 # The steps it runs, in order, and what each one is for:
 #
@@ -26,9 +27,10 @@ JOBS=${JOBS:-$(nproc)}
 DEVICES=()
 DO_SYNC=1
 DO_PATCHES=1
+MIRROR=0
 
 usage() {
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
         both)       DEVICES=(kc01 kyl23) ;;
         --no-sync)  DO_SYNC=0 ;;
         --skip-patches) DO_PATCHES=0 ;;
+        --mirror)   MIRROR=1 ;;
         --jobs)     JOBS=$2; shift ;;
         -h|--help)  usage 0 ;;
         *) echo "unknown argument: $1" >&2; usage 2 ;;
@@ -54,7 +57,16 @@ export ROM
 # ---------------------------------------------------------------- prepare ---
 if [ "$DO_SYNC" -eq 1 ]; then
     say "sync"
-    "$SCRIPTS/sync.sh"
+    if [ "$MIRROR" -eq 1 ]; then
+        "$SCRIPTS/sync.sh" --mirror
+    else
+        "$SCRIPTS/sync.sh"
+    fi
+else
+    # Still refresh the copy under device/kyocera: an edit made here between
+    # builds would otherwise never reach the tree being compiled.
+    say "device tree"
+    "$SCRIPTS/sync.sh" --no-sync
 fi
 
 [ -d "$ROM/.repo" ] || { echo "no checkout at $ROM; run without --no-sync first" >&2; exit 1; }
@@ -82,20 +94,39 @@ build_one() {
 
     # jack 4.8 speaks TLSv1 only; jammy's openjdk-8 disables it.  See
     # scripts/deps.sh for the full story - repeated here so that a build on a
-    # machine set up by hand still gets it.
+    # machine set up by hand still gets it.  Inside the container we are root
+    # and there is no sudo, so only reach for it when the file is not writable.
     local sec=/usr/lib/jvm/java-8-openjdk-amd64/jre/lib/security/java.security
     if [ -f "$sec" ] && grep -q 'TLSv1\.1, ' "$sec"; then
-        sudo sed -i 's/TLSv1\.1, //; s/TLSv1, //' "$sec"
+        if [ -w "$sec" ]; then
+            sed -i 's/TLSv1\.1, //; s/TLSv1, //' "$sec"
+        else
+            sudo sed -i 's/TLSv1\.1, //; s/TLSv1, //' "$sec"
+        fi
     fi
 
     cd "$ROM"
 
-    # envsetup.sh is not set -u clean.
+    # envsetup.sh is not set -u clean, and neither is anything it defines:
+    # gettop reads $TOP without a default, get_build_var reads
+    # $BUILD_VAR_CACHE_READY, and both are called long after lunch returns.
+    # -u stays off for the rest of the build; -e and pipefail still apply.
     set +u
+    # vendor/cm/vendorsetup.sh opens with an un-timeout'd
+    #   curl -s https://raw.githubusercontent.com/LineageOS/hudson/...
+    # to seed the lunch menu with the devices Lineage builds nightly.  On a
+    # network where that host does not answer, `source build/envsetup.sh`
+    # blocks forever before printing a line.  Pointing https_proxy at a closed
+    # port makes the call fail in milliseconds; nothing else in the build uses
+    # that variable, and the empty result only means the menu skips the
+    # official-device section.
+    local saved_proxy=${https_proxy:-}
+    export https_proxy=http://127.0.0.1:9
     # shellcheck disable=SC1091
     source build/envsetup.sh
+    https_proxy=$saved_proxy
+    [ -n "$saved_proxy" ] || unset https_proxy
     lunch "lineage_${dev}-userdebug"
-    set -u
 
     # cm-14.1 wart: org.cyanogenmod.platform.internal is built with javac and
     # puts the aapt output of platform-res on its source list, but nothing
@@ -119,11 +150,19 @@ build_one() {
     mka wpa_supplicant -j"$JOBS"
     local wp="out/target/product/$dev/system/bin/wpa_supplicant"
     ls -l "$wp"
-    strings -a "$wp" | grep -m1 "wpa_supplicant v" || true
-    if ! strings -a "$wp" | grep -q "v2.6-devel"; then
-        echo "built supplicant is not the 7.1 one ($wp)" >&2
-        return 1
-    fi
+    # Not `strings | grep -q`: grep exits at the first match, strings then dies
+    # of SIGPIPE, and with pipefail set the pipeline reports failure *because*
+    # it matched.  Read the version once and match on the string.
+    local ver
+    ver=$(strings -a "$wp" | grep -m1 "wpa_supplicant v" || true)
+    echo "$ver"
+    case "$ver" in
+        *v2.6-devel*) ;;
+        *)
+            echo "built supplicant is not the 7.1 one ($wp)" >&2
+            return 1
+            ;;
+    esac
 
     mka bacon -j"$JOBS"
     ls -l "out/target/product/$dev/"*.zip

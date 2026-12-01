@@ -41,7 +41,13 @@ if [ "$FORCE" -eq 0 ] && [ -d "$DEST/proprietary" ]; then
     say "$HAVE of $WANT files present, refetching"
 fi
 
-URL="https://github.com/Skilemon/android_vendor_kyocera_msm8926/releases/download/blobs-$VERSION/proprietary-$VERSION.tar.gz"
+# The release lives on the device repository: it is the one people clone to
+# build, and a release asset cannot be in git anyway.  GH_PROXY prefixes the
+# URL for networks where github.com itself is slow - the asset is served from
+# a different host than git, so the insteadOf rewrite in sync.sh does not
+# reach it.
+URL="${BLOBS_URL:-https://github.com/Skilemon/android_device_kyocera_msm8926/releases/download/blobs-$VERSION/proprietary-$VERSION.tar.gz}"
+URL="${GH_PROXY:+$GH_PROXY/}$URL"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
